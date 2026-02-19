@@ -1,0 +1,334 @@
+local VortexUI = {}
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local ScreenSize = Camera.ViewportSize
+
+-- =============================================
+--  スケール計算
+-- =============================================
+local BASE_W = 470
+local BASE_H = 400
+
+local function GetScale()
+    local sw, sh = ScreenSize.X, ScreenSize.Y
+    local scaleW = sw / 1340
+    local scaleH = sh / 900
+    local scale  = math.min(scaleW, scaleH)
+    if sw <= 600 then
+        scale = math.clamp(sw / 600, 0.72, 0.88)
+    elseif sw <= 1024 then
+        scale = math.clamp(math.min(sw / 1024, sh / 768), 0.78, 0.95)
+    end
+    return math.clamp(scale, 0.75, 1.3)
+end
+
+local Scale = GetScale()
+local function S(px) return math.round(px * Scale) end
+
+local UI_W     = S(BASE_W)
+local UI_H     = S(BASE_H)
+local TOPBAR_H = S(45)
+local TAB_W    = S(118)
+
+-- =============================================
+--  テーマ
+-- =============================================
+local Theme = {
+    Background = Color3.fromRGB(15, 15, 20),
+    Secondary  = Color3.fromRGB(20, 20, 28),
+    Accent     = Color3.fromRGB(138, 43, 226),
+    Border     = Color3.fromRGB(40, 40, 50),
+    Text       = Color3.fromRGB(255, 255, 255),
+    TextDim    = Color3.fromRGB(160, 160, 170),
+    Warning    = Color3.fromRGB(241, 196, 15),
+    Danger     = Color3.fromRGB(231, 76, 60),
+}
+
+-- =============================================
+--  ユーティリティ関数
+-- =============================================
+local function Tween(obj, props, t)
+    TweenService:Create(obj, TweenInfo.new(t or 0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+end
+
+local function Corner(p, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r or S(8))
+    c.Parent = p
+end
+
+local function Stroke(p, col, thick)
+    local s = Instance.new("UIStroke")
+    s.Color = col or Theme.Border
+    s.Thickness = thick or 1
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = p
+end
+
+local function Gradient(p, c0, c1)
+    local g = Instance.new("UIGradient")
+    g.Color = ColorSequence.new(c0, c1)
+    g.Rotation = 90
+    g.Parent = p
+end
+
+local function EstimateTextWidth(text, textSize)
+    return math.ceil(#text * textSize * 0.62)
+end
+
+local function GetAvatar()
+    local url = "rbxasset://textures/ui/GuiImagePlaceholder.png"
+    pcall(function()
+        url = Players:GetUserThumbnailAsync(
+            LocalPlayer.UserId,
+            Enum.ThumbnailType.HeadShot,
+            Enum.ThumbnailSize.Size150x150)
+    end)
+    return url
+end
+
+-- =============================================
+--  メインウィンドウ作成
+-- =============================================
+function VortexUI:CreateWindow(config)
+    config = config or {}
+    local WindowName = config.Name or "Vortex Hub"
+
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "VortexUI"
+    ScreenGui.ResetOnSpawn = false
+    ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    ScreenGui.IgnoreGuiInset = true
+    ScreenGui.Parent = game.CoreGui
+
+    local MainFrame = Instance.new("Frame")
+    MainFrame.Name = "MainFrame"
+    MainFrame.Size = UDim2.new(0, UI_W, 0, UI_H)
+    MainFrame.Position = UDim2.new(0.5, -UI_W/2, 0.5, -UI_H/2)
+    MainFrame.BackgroundColor3 = Theme.Background
+    MainFrame.BorderSizePixel = 0
+    MainFrame.ClipsDescendants = true
+    MainFrame.Parent = ScreenGui
+    Corner(MainFrame, S(10))
+    Stroke(MainFrame, Theme.Border, 1)
+
+    -- Glow effect
+    local Glow = Instance.new("ImageLabel")
+    Glow.Size = UDim2.new(1, S(40), 1, S(40))
+    Glow.Position = UDim2.new(0, -S(20), 0, -S(20))
+    Glow.BackgroundTransparency = 1
+    Glow.Image = "rbxassetid://5028857084"
+    Glow.ImageColor3 = Theme.Accent
+    Glow.ImageTransparency = 0.82
+    Glow.ScaleType = Enum.ScaleType.Slice
+    Glow.SliceCenter = Rect.new(24, 24, 276, 276)
+    Glow.ZIndex = 0
+    Glow.Parent = MainFrame
+
+    -- TopBar
+    local TopBar = Instance.new("Frame")
+    TopBar.Name = "TopBar"
+    TopBar.Size = UDim2.new(1, 0, 0, TOPBAR_H)
+    TopBar.BackgroundColor3 = Theme.Secondary
+    TopBar.BorderSizePixel = 0
+    TopBar.Parent = MainFrame
+    Corner(TopBar, S(10))
+    Gradient(TopBar, Theme.Secondary, Theme.Background)
+
+    -- Control buttons helper
+    local function MakeCtrlBtn(symbol, color, leftOffset)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(0, S(22), 0, S(22))
+        btn.Position = UDim2.new(0, leftOffset, 0.5, -S(11))
+        btn.BackgroundColor3 = color
+        btn.BackgroundTransparency = 0.75
+        btn.BorderSizePixel = 0
+        btn.Font = Enum.Font.GothamBold
+        btn.Text = symbol
+        btn.TextColor3 = Theme.Text
+        btn.TextSize = S(13)
+        btn.Parent = TopBar
+        Corner(btn, S(11))
+        btn.MouseEnter:Connect(function() Tween(btn, {BackgroundTransparency = 0}) end)
+        btn.MouseLeave:Connect(function() Tween(btn, {BackgroundTransparency = 0.75}) end)
+        return btn
+    end
+
+    local Title = Instance.new("TextLabel")
+    Title.Size = UDim2.new(0, S(160), 1, 0)
+    Title.Position = UDim2.new(0, S(12), 0, 0)
+    Title.BackgroundTransparency = 1
+    Title.Font = Enum.Font.GothamBold
+    Title.Text = ""
+    Title.TextColor3 = Theme.Text
+    Title.TextSize = S(14)
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+    Title.Parent = TopBar
+
+    local initBtnStart = S(12) + S(160) + S(6)
+    local PosBtn   = MakeCtrlBtn("⚙", Theme.Accent,  initBtnStart)
+    local MinBtn   = MakeCtrlBtn("−", Theme.Warning,  initBtnStart + S(28))
+    local CloseBtn = MakeCtrlBtn("×", Theme.Danger,   initBtnStart + S(56))
+    CloseBtn.TextSize = S(15)
+
+    local function UpdateButtonPositions(currentText)
+        local titleTextSize = S(14)
+        local estimatedW = EstimateTextWidth(currentText, titleTextSize)
+        local newBtnStart = S(12) + estimatedW + S(6)
+        PosBtn.Position   = UDim2.new(0, newBtnStart,          0.5, -S(11))
+        MinBtn.Position   = UDim2.new(0, newBtnStart + S(28),  0.5, -S(11))
+        CloseBtn.Position = UDim2.new(0, newBtnStart + S(56),  0.5, -S(11))
+        Title.Size        = UDim2.new(0, estimatedW + S(4), 1, 0)
+    end
+
+    local function Typewriter(lbl, text, spd)
+        lbl.Text = ""
+        task.spawn(function()
+            for i = 1, #text do
+                local partial = string.sub(text, 1, i)
+                lbl.Text = partial
+                UpdateButtonPositions(partial)
+                task.wait(spd or 0.07)
+            end
+            UpdateButtonPositions(text)
+        end)
+    end
+
+    Typewriter(Title, WindowName)
+
+    -- 2分ごとにタイトルを再アニメーション
+    task.spawn(function()
+        while ScreenGui.Parent do
+            task.wait(120)
+            Typewriter(Title, WindowName)
+        end
+    end)
+
+    -- Profile
+    local ProfileFrame = Instance.new("Frame")
+    ProfileFrame.Size = UDim2.new(0, S(146), 0, S(32))
+    ProfileFrame.Position = UDim2.new(1, -S(154), 0, S(6))
+    ProfileFrame.BackgroundColor3 = Theme.Background
+    ProfileFrame.BorderSizePixel = 0
+    ProfileFrame.Parent = TopBar
+    Corner(ProfileFrame, S(16))
+    Stroke(ProfileFrame, Theme.Border, 1)
+
+    local Avatar = Instance.new("ImageLabel")
+    Avatar.Size = UDim2.new(0, S(24), 0, S(24))
+    Avatar.Position = UDim2.new(0, S(4), 0.5, -S(12))
+    Avatar.BackgroundColor3 = Theme.Secondary
+    Avatar.BorderSizePixel = 0
+    Avatar.Image = GetAvatar()
+    Avatar.Parent = ProfileFrame
+    Corner(Avatar, S(12))
+    Stroke(Avatar, Theme.Accent, 1.5)
+
+    local DispName = Instance.new("TextLabel")
+    DispName.Size = UDim2.new(0, S(110), 0, S(16))
+    DispName.Position = UDim2.new(0, S(32), 0, S(3))
+    DispName.BackgroundTransparency = 1
+    DispName.Font = Enum.Font.GothamBold
+    DispName.Text = LocalPlayer.DisplayName
+    DispName.TextColor3 = Theme.Text
+    DispName.TextSize = S(11)
+    DispName.TextXAlignment = Enum.TextXAlignment.Left
+    DispName.TextTruncate = Enum.TextTruncate.AtEnd
+    DispName.Parent = ProfileFrame
+
+    local UserName = Instance.new("TextLabel")
+    UserName.Size = UDim2.new(0, S(110), 0, S(12))
+    UserName.Position = UDim2.new(0, S(32), 0, S(17))
+    UserName.BackgroundTransparency = 1
+    UserName.Font = Enum.Font.Gotham
+    UserName.Text = "@" .. LocalPlayer.Name
+    UserName.TextColor3 = Theme.TextDim
+    UserName.TextSize = S(9)
+    UserName.TextXAlignment = Enum.TextXAlignment.Left
+    UserName.TextTruncate = Enum.TextTruncate.AtEnd
+    UserName.Parent = ProfileFrame
+
+    -- =============================================
+    --  Mキーによる表示/非表示トグル
+    -- =============================================
+    local isGuiVisible = true
+    local isMinimized = false
+    local wasMinimizedBeforeHide = false
+
+    UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if gameProcessed then return end
+        if input.KeyCode == Enum.KeyCode.M then
+            isGuiVisible = not isGuiVisible
+
+            if isGuiVisible then
+                ScreenGui.Enabled = true
+                if wasMinimizedBeforeHide then
+                    Tween(MainFrame, {Size = UDim2.new(0, UI_W, 0, TOPBAR_H)}, 0.25)
+                    MinBtn.Text = "□"
+                    TabContainer.Visible = false
+                    ContentArea.Visible = false
+                    isMinimized = true
+                else
+                    Tween(MainFrame, {Size = UDim2.new(0, UI_W, 0, UI_H)}, 0.25)
+                    MinBtn.Text = "−"
+                    TabContainer.Visible = true
+                    ContentArea.Visible = true
+                    isMinimized = false
+                end
+            else
+                wasMinimizedBeforeHide = isMinimized
+                ScreenGui.Enabled = false
+            end
+        end
+    end)
+
+    -- Close
+    CloseBtn.MouseButton1Click:Connect(function()
+        Tween(MainFrame, {Size = UDim2.new(0, 0, 0, 0)}, 0.3)
+        task.wait(0.3)
+        if ScreenGui and ScreenGui.Parent then
+            ScreenGui:Destroy()
+        end
+    end)
+
+    -- Minimize
+    MinBtn.MouseButton1Click:Connect(function()
+        isMinimized = not isMinimized
+        if isMinimized then
+            Tween(MainFrame, {Size = UDim2.new(0, UI_W, 0, TOPBAR_H)}, 0.3)
+            MinBtn.Text = "□"
+            TabContainer.Visible = false
+            ContentArea.Visible = false
+        else
+            Tween(MainFrame, {Size = UDim2.new(0, UI_W, 0, UI_H)}, 0.3)
+            MinBtn.Text = "−"
+            TabContainer.Visible = true
+            ContentArea.Visible = true
+        end
+    end)
+
+    -- (以下は元のコードの続き：PositionPanel, TabContainer, ContentArea, ドラッグ、タブ作成関数など)
+    -- ここでは省略していますが、元のコードの残りの部分をそのまま貼り付けてください
+    -- PositionPanel, スライダー、ドラッグ、タブ作成、CreateButton/CreateToggle など
+
+    -- 開くアニメーション
+    MainFrame.Size = UDim2.new(0, 0, 0, 0)
+    Tween(MainFrame, {Size = UDim2.new(0, UI_W, 0, UI_H)}, 0.45)
+
+    -- Window object
+    local Window = {Tabs = {}, CurrentTab = nil}
+
+    function Window:CreateTab(tabName)
+        -- ここから先はあなたの元のコードのタブ作成部分をそのまま使用
+        -- （TabButton, TabContent, CreateButton, CreateToggle, CreateSlider, CreateTextBox, CreateLabel など）
+        -- 変更なしのため省略
+    end
+
+    return Window
+end
+
+return VortexUI
